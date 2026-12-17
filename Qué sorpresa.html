@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Glosträning - Puenting y Coraje</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Canvas Confetti CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        .task-card { transition: all 0.2s ease-in-out; }
+        .task-card:hover { transform: translateY(-3px); }
+        
+        .flip-card { perspective: 1000px; }
+        .flip-card-inner { transition: transform 0.4s; transform-style: preserve-3d; }
+        .flip-card.flipped .flip-card-inner { transform: rotateY(180deg); }
+        .flip-card-front, .flip-card-back { backface-visibility: hidden; }
+        .flip-card-back { transform: rotateY(180deg); }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .shake-warning {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important;
+        }
+
+        /* Kaninens glädjeskutt när den når en morot */
+        @keyframes rabbitJump {
+            0%, 100% { transform: translateY(0) scaleX(-1); }
+            50% { transform: translateY(-14px) scaleX(-1); }
+        }
+        .rabbit-happy {
+            animation: rabbitJump 0.5s ease-in-out 2;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans min-h-screen text-slate-800 pb-12">
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-rose-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 font-medium text-sm border border-rose-400">
+        <i class="fa-solid fa-ban text-lg"></i>
+        <span id="toastMessage">Inklistring är avstängd! Skriv glosorna själv för bästa träning.</span>
+    </div>
+
+    <!-- TOP BAR / HEADER -->
+    <header class="bg-emerald-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-2xl font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-parachute-box text-amber-400"></i> Vocabulario: Puenting y Coraje
+                </h1>
+                <p class="text-emerald-200 text-sm">Lär dig 28 glosor med flashcards, memory och snabbduell</p>
+            </div>
+            <!-- Elevprofil -->
+            <div class="flex items-center gap-3">
+                <input type="text" id="studentName" placeholder="Ditt namn..." class="px-3 py-1.5 rounded-lg text-slate-800 text-sm font-medium border-none focus:ring-2 focus:ring-emerald-400 outline-none shadow-inner" oninput="saveName()">
+                <button onclick="resetProgress()" class="text-xs bg-emerald-950 hover:bg-black text-emerald-200 px-2.5 py-1.5 rounded transition" title="Nollställ alla framsteg">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 mt-6">
+
+        <!-- KANIN- & MOROTSBANA (PROGRESSBAR) -->
+        <section class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Kaninens Morotsjakt</span>
+                    <h2 class="text-xl font-black text-slate-800 flex items-center gap-2">
+                        <span id="completedCountText">0</span> / 3 <span class="text-sm font-normal text-slate-500">övningar klara</span>
+                    </h2>
+                </div>
+                <div id="badgeContainer" class="text-right">
+                    <span id="statusBadge" class="bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1">
+                        🐰 Hungrig kanin! Börja träna!
+                    </span>
+                </div>
+            </div>
+
+            <!-- Visuell bana -->
+            <div class="relative pt-10 pb-4 px-2 select-none">
+                <!-- Gräsmatta / Stigen i bakgrunden -->
+                <div class="w-full h-3.5 bg-emerald-100 rounded-full relative border border-emerald-200 shadow-inner">
+                    <div id="rabbitTrail" class="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 rounded-full transition-all duration-700" style="width: 4%;"></div>
+                </div>
+
+                <!-- Startflagga (0%) -->
+                <div class="absolute bottom-1 left-[2%] -translate-x-1/2 flex flex-col items-center">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-tighter">Start</span>
+                </div>
+
+                <!-- Liten morot 1 (33%) -->
+                <div id="carrot_1" class="absolute bottom-3 left-[34%] -translate-x-1/2 flex flex-col items-center transition-all duration-500">
+                    <span class="text-xl filter drop-shadow-sm transition-transform duration-300" id="carrotIcon_1">🥕</span>
+                    <span class="text-[10px] font-bold text-slate-400 mt-1">1</span>
+                </div>
+
+                <!-- Liten morot 2 (65%) -->
+                <div id="carrot_2" class="absolute bottom-3 left-[65%] -translate-x-1/2 flex flex-col items-center transition-all duration-500">
+                    <span class="text-xl filter drop-shadow-sm transition-transform duration-300" id="carrotIcon_2">🥕</span>
+                    <span class="text-[10px] font-bold text-slate-400 mt-1">2</span>
+                </div>
+
+                <!-- Jättemorot (95%) -->
+                <div id="carrot_3" class="absolute bottom-2 left-[95%] -translate-x-1/2 flex flex-col items-center transition-all duration-500">
+                    <div class="relative flex items-center justify-center">
+                        <span class="text-4xl filter drop-shadow-md transition-transform duration-300" id="carrotIcon_3">🥕</span>
+                        <span class="absolute -top-2 -right-2 text-xs">✨</span>
+                    </div>
+                    <span class="text-[10px] font-black text-orange-600 uppercase tracking-tighter mt-0.5">Mål!</span>
+                </div>
+
+                <!-- Kaninen som flyttar på sig -->
+                <div id="rabbitAvatar" class="absolute top-1 -translate-x-1/2 transition-all duration-700 ease-out z-10 flex flex-col items-center" style="left: 4%;">
+                    <span id="rabbitEmoji" class="text-3xl filter drop-shadow-md inline-block" style="transform: scaleX(-1);">🐰</span>
+                </div>
+            </div>
+
+            <p class="text-xs text-slate-500 mt-2">💡 <i>Alla övningar är gröna och upplåsta direkt! Träna i vilken ordning du vill för att hjälpa kaninen till jättemoroten.</i></p>
+        </section>
+
+        <!-- DASHBOARD UPPGIFTER (ENDAST GRÖNA) -->
+        <div>
+            <div class="flex items-center gap-2 mb-3">
+                <span class="w-3.5 h-3.5 rounded-full bg-emerald-500 inline-block"></span>
+                <h3 class="font-bold text-lg text-slate-800">Gröna övningar: Lär dig orden <span class="text-xs text-slate-500 font-normal">(Alla upplåsta från start)</span></h3>
+            </div>
+            <div class="grid md:grid-cols-3 gap-4" id="greenTasks"></div>
+        </div>
+
+    </main>
+
+    <!-- INTERAKTIV MODAL -->
+    <div id="exerciseModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100 flex flex-col">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/80 rounded-t-2xl">
+                <div>
+                    <span id="modalCategory" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800"></span>
+                    <h2 id="modalTitle" class="text-xl font-bold text-slate-800 mt-1"></h2>
+                </div>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-2 text-xl font-bold">&times;</button>
+            </div>
+            
+            <div id="modalBody" class="p-6 flex-1 space-y-4"></div>
+
+            <div class="p-4 border-t border-slate-100 bg-slate-50/50 flex justify-end gap-3 rounded-b-2xl">
+                <button onclick="closeModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition">Stäng</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DE 28 GLOSORNA
+        const vocabList = [
+            // VERBOS (9)
+            { es: "buscar", sv: "leta", type: "verb" },
+            { es: "saltar", sv: "hoppa", type: "verb" },
+            { es: "ponerse", sv: "sätta på sig", type: "verb" },
+            { es: "gritar", sv: "skrika", type: "verb" },
+            { es: "querer", sv: "vilja", type: "verb" },
+            { es: "volar", sv: "flyga", type: "verb" },
+            { es: "atreverse", sv: "våga", type: "verb" },
+            { es: "respirar", sv: "andas", type: "verb" },
+            { es: "hice", sv: "jag gjorde", type: "verb" },
+
+            // SUSTANTIVOS (6)
+            { es: "coraje", sv: "mod", type: "sustantivo" },
+            { es: "puenting", sv: "bungy jump", type: "sustantivo" },
+            { es: "empresa", sv: "företag", type: "sustantivo" },
+            { es: "puente", sv: "bro", type: "sustantivo" },
+            { es: "cuerda", sv: "rep", type: "sustantivo" },
+            { es: "vacío", sv: "tomrum", type: "sustantivo" },
+
+            // ADJETIVOS (4)
+            { es: "inolvidable", sv: "oförglömlig", type: "adjetivo" },
+            { es: "peligroso", sv: "farlig", type: "adjetivo" },
+            { es: "grueso", sv: "tjock", type: "adjetivo" },
+            { es: "responsable", sv: "ansvarig", type: "adjetivo" },
+
+            // EXPRESIONES Y OTROS (9)
+            { es: "qué sorpresa", sv: "vilken överraskning", type: "expresion" },
+            { es: "habían ido", sv: "de hade åkt", type: "expresion" },
+            { es: "busqué", sv: "jag letade", type: "expresion" },
+            { es: "en las afueras", sv: "i utkanten", type: "expresion" },
+            { es: "me puse", sv: "jag satte på mig", type: "expresion" },
+            { es: "quise", sv: "jag ville", type: "expresion" },
+            { es: "profundamente", sv: "djupt", type: "expresion" },
+            { es: "hacia", sv: "mot", type: "expresion" },
+            { es: "abajo", sv: "ner", type: "expresion" }
+        ];
+
+        // BARA GRÖNA UPPGIFTER – ALLA UPPLÅSTA
+        const tasks = [
+            { id: 'task1', color: 'green', rewardLabel: '🥕 Morot 1', title: '1. Flashcards (28 kort)', desc: 'Bläddra och vänd på alla 28 glosor uppdelade i kategorier.', type: 'flashcards' },
+            { id: 'task2', color: 'green', rewardLabel: '🥕 Morot 2', title: '2. Memory (8 par)', desc: 'Matcha 8 slumpade ordpar mellan spanska och svenska.', type: 'memory_game' },
+            { id: 'task3', color: 'green', rewardLabel: '🥕 Jättemoroten!', title: '3. Ordtest / Snabbduellen', desc: 'Översätt 10 glosor från spanska till svenska på 60 sekunder.', type: 'speed_challenge' }
+        ];
+
+        let state = { completed: {}, studentName: '' };
+
+        window.onload = () => { loadState(); renderTasks(); updateUI(); setupGlobalPasteBlocker(); };
+
+        function loadState() {
+            const saved = localStorage.getItem('es_vocab_puenting_green_v1');
+            if (saved) {
+                state = JSON.parse(saved);
+                document.getElementById('studentName').value = state.studentName || '';
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem('es_vocab_puenting_green_v1', JSON.stringify(state));
+        }
+
+        function saveName() {
+            state.studentName = document.getElementById('studentName').value;
+            saveState();
+        }
+
+        function resetProgress() {
+            if (confirm("Vill du skicka tillbaka kaninen till start och börja om?")) {
+                state.completed = {};
+                saveState();
+                renderTasks();
+                updateUI();
+            }
+        }
+
+        function updateUI(justCompleted = false) {
+            const completedCount = tasks.filter(t => !!state.completed[t.id]).length;
+            document.getElementById('completedCountText').innerText = completedCount;
+
+            const positions = [4, 34, 65, 92];
+            const targetPos = positions[completedCount] || 4;
+
+            const rabbitAvatar = document.getElementById('rabbitAvatar');
+            const rabbitTrail = document.getElementById('rabbitTrail');
+            const rabbitEmoji = document.getElementById('rabbitEmoji');
+
+            rabbitAvatar.style.left = targetPos + '%';
+            rabbitTrail.style.width = targetPos + '%';
+
+            if (justCompleted) {
+                rabbitEmoji.classList.remove('rabbit-happy');
+                void rabbitEmoji.offsetWidth;
+                rabbitEmoji.classList.add('rabbit-happy');
+            }
+
+            for (let i = 1; i <= 3; i++) {
+                const icon = document.getElementById(`carrotIcon_${i}`);
+                if (icon) {
+                    if (completedCount >= i) {
+                        icon.classList.add('opacity-40', 'scale-75');
+                    } else {
+                        icon.classList.remove('opacity-40', 'scale-75');
+                    }
+                }
+            }
+
+            const badge = document.getElementById('statusBadge');
+            if (completedCount === 3) {
+                badge.className = "bg-orange-100 text-orange-800 border border-orange-300 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1";
+                badge.innerHTML = `🐰🥕 ¡Mums! Kaninen fick jättemoroten!`;
+            } else if (completedCount > 0) {
+                badge.className = "bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1";
+                badge.innerHTML = `🐰 Nom nom! ${3 - completedCount} övning${3 - completedCount === 1 ? '' : 'ar'} kvar!`;
+            } else {
+                badge.className = "bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1";
+                badge.innerHTML = `🐰 Hungrig kanin! Börja träna!`;
+            }
+        }
+
+        function renderTasks() {
+            const greenContainer = document.getElementById('greenTasks');
+            greenContainer.innerHTML = '';
+
+            tasks.forEach((task) => {
+                const isDone = !!state.completed[task.id];
+                const card = document.createElement('div');
+                card.className = `task-card bg-white p-4 rounded-xl border ${isDone ? 'border-emerald-400 bg-emerald-50/40' : 'border-emerald-200'} shadow-sm flex flex-col justify-between`;
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-0.5 rounded-md">${task.rewardLabel}</span>
+                            ${isDone ? '<span class="text-emerald-600 font-bold text-xs flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> Klar</span>' : ''}
+                        </div>
+                        <h4 class="font-bold text-slate-800 text-sm mb-1">${task.title}</h4>
+                        <p class="text-xs text-slate-500 mb-3">${task.desc}</p>
+                    </div>
+                    <button onclick="openTask('${task.id}')" class="w-full text-center py-2 px-3 text-xs font-bold rounded-lg transition ${isDone ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'}">
+                        ${isDone ? 'Gör om' : 'Starta'}
+                    </button>
+                `;
+                greenContainer.appendChild(card);
+            });
+        }
+
+        function openTask(taskId) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+
+            document.getElementById('modalTitle').innerText = task.title;
+            const catBadge = document.getElementById('modalCategory');
+            catBadge.innerText = task.rewardLabel;
+
+            const modalBody = document.getElementById('modalBody');
+            modalBody.innerHTML = '';
+
+            switch(task.type) {
+                case 'flashcards': renderFlashcards(modalBody, task); break;
+                case 'memory_game': renderMemoryGame(modalBody, task); break;
+                case 'speed_challenge': renderSpeedChallenge(modalBody, task); break;
+            }
+
+            document.getElementById('exerciseModal').classList.remove('hidden');
+        }
+
+        function closeModal() { 
+            if (speedTimer) clearInterval(speedTimer);
+            document.getElementById('exerciseModal').classList.add('hidden'); 
+        }
+
+        function completeTask(taskId) {
+            const isFirstTime = !state.completed[taskId];
+            if (isFirstTime) {
+                state.completed[taskId] = true;
+                saveState();
+                updateUI(true);
+                renderTasks();
+                
+                const completedCount = tasks.filter(t => !!state.completed[t.id]).length;
+                if (completedCount === 3) {
+                    confetti({ particleCount: 160, spread: 90, origin: { y: 0.5 } });
+                } else {
+                    confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
+                }
+            }
+            closeModal();
+        }
+
+        function setupGlobalPasteBlocker() {
+            document.addEventListener('paste', function (e) {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                    e.preventDefault();
+                    e.target.classList.add('shake-warning');
+                    setTimeout(() => e.target.classList.remove('shake-warning'), 500);
+                    showToast("⛔ Ingen kopiering! Skriv glosorna själv för bästa träning.");
+                }
+            }, true);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function norm(s) { 
+            return s.trim().toLowerCase()
+                .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+                .replace(/\s+/g, ' '); 
+        }
+
+        function toggleHint(hintId) {
+            const elem = document.getElementById(hintId);
+            if (elem) elem.classList.toggle('hidden');
+        }
+
+        // 🟢 1. FLASHCARDS (28 KORT)
+        let currentFlashcardIndex = 0;
+        let currentFlashcardFilter = 'todos';
+
+        function renderFlashcards(container, task) {
+            currentFlashcardIndex = 0;
+            currentFlashcardFilter = 'todos';
+            container.innerHTML = `
+                <p class="text-sm text-slate-600 mb-2">Klicka på kortet för att vända och se den svenska översättningen!</p>
+
+                <div class="flex flex-wrap gap-1.5 mb-4 text-xs font-semibold">
+                    <button onclick="filterCards('todos')" id="filter-todos" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white">Alla (28)</button>
+                    <button onclick="filterCards('verb')" id="filter-verb" class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700">Verbos (9)</button>
+                    <button onclick="filterCards('sustantivo')" id="filter-sustantivo" class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700">Sustantivos (6)</button>
+                    <button onclick="filterCards('adjetivo')" id="filter-adjetivo" class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700">Adjetivos (4)</button>
+                    <button onclick="filterCards('expresion')" id="filter-expresion" class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700">Expresiones (9)</button>
+                </div>
+
+                <div class="flex flex-col items-center">
+                    <div id="flashcardElement" onclick="this.classList.toggle('flipped')" class="flip-card w-full h-48 cursor-pointer">
+                        <div class="flip-card-inner relative w-full h-full shadow-lg rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-teal-100 flex items-center justify-center text-center p-6">
+                            <div class="flip-card-front absolute inset-0 flex flex-col items-center justify-center p-4">
+                                <span id="cardType" class="text-[10px] uppercase font-extrabold tracking-wider bg-emerald-200 text-emerald-900 px-2.5 py-0.5 rounded-full mb-2"></span>
+                                <h3 id="cardSpanish" class="text-3xl font-black text-emerald-950"></h3>
+                                <p class="text-xs text-emerald-600 mt-2"><i class="fa-solid fa-rotate"></i> Klicka för att se svenska</p>
+                            </div>
+                            <div class="flip-card-back absolute inset-0 bg-emerald-900 text-white rounded-2xl flex flex-col items-center justify-center p-4">
+                                <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-300 mb-1">Svensk översättning</span>
+                                <h3 id="cardSwedish" class="text-2xl font-bold text-amber-300"></h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between w-full mt-4 text-xs font-bold">
+                        <button onclick="prevCard()" class="px-3 py-2 bg-slate-200 text-slate-700 rounded-xl hover:bg-slate-300"><i class="fa-solid fa-arrow-left"></i> Föregående</button>
+                        <span id="cardCounter" class="text-slate-500">1 / 28</span>
+                        <button onclick="nextCard()" class="px-3 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700">Nästa <i class="fa-solid fa-arrow-right"></i></button>
+                    </div>
+
+                    <div class="w-full flex gap-2 mt-4">
+                        <button onclick="toggleHint('hintFlash')" class="px-3 py-2 bg-amber-100 text-amber-800 font-bold rounded-xl text-xs hover:bg-amber-200 transition">💡 Hela ordlistan</button>
+                        <button onclick="completeTask('${task.id}')" class="flex-1 py-2.5 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition text-xs">
+                            <i class="fa-solid fa-check-circle"></i> Jag har gått igenom korten!
+                        </button>
+                    </div>
+
+                    <div id="hintFlash" class="text-xs bg-amber-50 p-3 rounded-lg border border-amber-200 text-amber-900 hidden mt-2 w-full leading-relaxed max-h-48 overflow-y-auto">
+                        <b>Alla 28 glosor:</b><br>
+                        <ul class="list-disc pl-4 mt-1 space-y-0.5">
+                            ${vocabList.map(v => `<li><b>${v.es}</b> – ${v.sv}</li>`).join('')}
+                        </ul>
+                    </div>
+                </div>
+            `;
+            updateFlashcard();
+        }
+
+        function getFilteredCards() {
+            if (currentFlashcardFilter === 'todos') return vocabList;
+            return vocabList.filter(v => v.type === currentFlashcardFilter);
+        }
+
+        function filterCards(type) {
+            currentFlashcardFilter = type;
+            currentFlashcardIndex = 0;
+            ['todos', 'verb', 'sustantivo', 'adjetivo', 'expresion'].forEach(t => {
+                const btn = document.getElementById(`filter-${t}`);
+                if (btn) {
+                    btn.className = (t === type) 
+                        ? "px-2.5 py-1 rounded-lg bg-emerald-600 text-white" 
+                        : "px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700";
+                }
+            });
+            updateFlashcard();
+        }
+
+        function updateFlashcard() {
+            const cards = getFilteredCards();
+            if (cards.length === 0) return;
+            const card = cards[currentFlashcardIndex];
+            const elem = document.getElementById('flashcardElement');
+            if (elem) elem.classList.remove('flipped');
+            const typeLabels = { verb: 'Verbo', sustantivo: 'Sustantivo', adjetivo: 'Adjetivo', expresion: 'Expresión / Otros' };
+            document.getElementById('cardSpanish').innerText = card.es;
+            document.getElementById('cardSwedish').innerText = card.sv;
+            document.getElementById('cardType').innerText = typeLabels[card.type] || card.type;
+            document.getElementById('cardCounter').innerText = `${currentFlashcardIndex + 1} / ${cards.length}`;
+        }
+
+        function nextCard() {
+            const cards = getFilteredCards();
+            currentFlashcardIndex = (currentFlashcardIndex + 1) % cards.length;
+            updateFlashcard();
+        }
+
+        function prevCard() {
+            const cards = getFilteredCards();
+            currentFlashcardIndex = (currentFlashcardIndex - 1 + cards.length) % cards.length;
+            updateFlashcard();
+        }
+
+        // 🟢 2. MEMORY (8 SLUMPADE PAR)
+        let memoryCards = [];
+        let flippedIndices = [];
+        let matchedPairs = 0;
+
+        function renderMemoryGame(container, task) {
+            const shuffledVocab = [...vocabList].sort(() => Math.random() - 0.5).slice(0, 8);
+            memoryCards = [];
+            shuffledVocab.forEach((item, idx) => {
+                memoryCards.push({ id: idx, text: item.es, lang: 'es' });
+                memoryCards.push({ id: idx, text: item.sv, lang: 'sv' });
+            });
+            memoryCards.sort(() => Math.random() - 0.5);
+            flippedIndices = [];
+            matchedPairs = 0;
+
+            container.innerHTML = `
+                <p class="text-sm text-slate-600 mb-3">Klicka på korten för att hitta alla 8 paren mellan spanska och svenska:</p>
+                <div id="memoryGrid" class="grid grid-cols-4 gap-2 text-xs font-bold mb-3">
+                    ${memoryCards.map((card, idx) => `
+                        <button onclick="flipMemoryCard(${idx})" id="memCard_${idx}" class="h-14 bg-emerald-800 text-white rounded-xl shadow transition transform flex items-center justify-center p-1 text-center">
+                            <i class="fa-solid fa-question text-emerald-300"></i>
+                        </button>
+                    `).join('')}
+                </div>
+                <div class="flex gap-2 mt-2">
+                    <button onclick="toggleHint('hintMem')" class="w-full py-2 bg-amber-100 text-amber-800 font-bold rounded-xl text-xs hover:bg-amber-200 transition">💡 Hjälp / Facit på paren</button>
+                </div>
+                <p id="hintMem" class="text-xs bg-amber-50 p-2.5 rounded-lg border border-amber-200 text-amber-900 hidden mt-2 leading-relaxed">
+                    <b>De 8 paren i denna omgång:</b><br>
+                    ${shuffledVocab.map(w => `• <b>${w.es}</b> = ${w.sv}`).join('<br>')}
+                </p>
+            `;
+        }
+
+        function flipMemoryCard(idx) {
+            if (flippedIndices.length >= 2 || flippedIndices.includes(idx)) return;
+            const btn = document.getElementById(`memCard_${idx}`);
+            if (btn.disabled) return;
+            btn.innerText = memoryCards[idx].text;
+            btn.className = "h-14 bg-amber-100 text-emerald-950 border-2 border-amber-400 rounded-xl shadow transition transform flex items-center justify-center p-1 text-center font-bold text-[11px]";
+            flippedIndices.push(idx);
+
+            if (flippedIndices.length === 2) {
+                const [i1, i2] = flippedIndices;
+                if (memoryCards[i1].id === memoryCards[i2].id && memoryCards[i1].lang !== memoryCards[i2].lang) {
+                    matchedPairs++;
+                    const b1 = document.getElementById(`memCard_${i1}`);
+                    const b2 = document.getElementById(`memCard_${i2}`);
+                    b1.className = "h-14 bg-emerald-500 text-white rounded-xl shadow flex items-center justify-center p-1 text-center font-bold text-[11px] opacity-80 cursor-default";
+                    b2.className = "h-14 bg-emerald-500 text-white rounded-xl shadow flex items-center justify-center p-1 text-center font-bold text-[11px] opacity-80 cursor-default";
+                    b1.disabled = true;
+                    b2.disabled = true;
+                    flippedIndices = [];
+                    if (matchedPairs === 8) setTimeout(() => completeTask('task2'), 500);
+                } else {
+                    setTimeout(() => {
+                        [i1, i2].forEach(i => {
+                            const b = document.getElementById(`memCard_${i}`);
+                            if (b) {
+                                b.className = "h-14 bg-emerald-800 text-white rounded-xl shadow transition transform flex items-center justify-center p-1 text-center";
+                                b.innerHTML = `<i class="fa-solid fa-question text-emerald-300"></i>`;
+                            }
+                        });
+                        flippedIndices = [];
+                    }, 900);
+                }
+            }
+        }
+
+        // 🟢 3. SNABBDUELLEN (10 ORD PÅ TID)
+        let speedTimer = null;
+        let speedTimeLeft = 60;
+        let speedScore = 0;
+        let speedCurrentWordIndex = 0;
+        let speedQuizActive = false;
+        let speedWords = [];
+
+        function renderSpeedChallenge(container, task) {
+            speedWords = [...vocabList].sort(() => Math.random() - 0.5);
+            container.innerHTML = `
+                <p class="text-sm text-slate-600 mb-3">Översätt 10 glosor till svenska på 60 sekunder!</p>
+                <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl text-center space-y-3">
+                    <div class="flex justify-between items-center text-sm font-black text-emerald-900">
+                        <span><i class="fa-solid fa-clock text-emerald-600"></i> Tid: <span id="speedTimer">60</span>s</span>
+                        <span>Poäng: <span id="speedScore">0</span> / 10</span>
+                    </div>
+                    <div id="speedQuizBox" class="py-4">
+                        <span id="speedTargetWord" class="text-2xl font-black text-emerald-950 block mb-2">Tryck på start!</span>
+                        <input type="text" id="speedAnswer" placeholder="Skriv svensk översättning och tryck Enter..." disabled class="w-full p-2.5 border rounded-xl text-xs text-center outline-none focus:ring-2 focus:ring-emerald-400 mb-3">
+                        <button id="speedStartBtn" onclick="startSpeedQuiz()" class="w-full py-2.5 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition">▶ Starta spelet</button>
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="toggleHint('hintSpeed')" class="w-full py-2 bg-amber-100 text-amber-800 font-bold rounded-xl text-xs hover:bg-amber-200 transition">💡 Hjälp / Fusklapp</button>
+                    </div>
+                    <div id="hintSpeed" class="text-xs bg-amber-50 p-2.5 rounded-lg border border-amber-200 text-amber-900 hidden text-left leading-relaxed max-h-40 overflow-y-auto">
+                        <b>Ordlista:</b><br>
+                        ${vocabList.map(v => `${v.es} = <b>${v.sv}</b>`).join(' | ')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function startSpeedQuiz() {
+            speedTimeLeft = 60;
+            speedScore = 0;
+            speedCurrentWordIndex = 0;
+            speedQuizActive = true;
+            document.getElementById('speedStartBtn').style.display = 'none';
+            const input = document.getElementById('speedAnswer');
+            input.disabled = false;
+            input.focus();
+            input.onkeyup = (e) => { if (e.key === 'Enter') checkSpeedAnswer(); };
+            nextSpeedWord();
+            speedTimer = setInterval(() => {
+                speedTimeLeft--;
+                const timerEl = document.getElementById('speedTimer');
+                if (timerEl) timerEl.innerText = speedTimeLeft;
+                if (speedTimeLeft <= 0) { clearInterval(speedTimer); endSpeedQuiz(); }
+            }, 1000);
+        }
+
+        function nextSpeedWord() {
+            if (speedCurrentWordIndex >= speedWords.length) speedCurrentWordIndex = 0;
+            document.getElementById('speedTargetWord').innerText = speedWords[speedCurrentWordIndex].es;
+            document.getElementById('speedAnswer').value = '';
+        }
+
+        function checkSpeedAnswer() {
+            if (!speedQuizActive) return;
+            const userAns = norm(document.getElementById('speedAnswer').value);
+            const correctAns = norm(speedWords[speedCurrentWordIndex].sv);
+            const isMatch = userAns.length >= 2 && (correctAns === userAns || correctAns.includes(userAns) || userAns.includes(correctAns));
+            if (isMatch) {
+                speedScore++;
+                document.getElementById('speedScore').innerText = speedScore;
+            }
+            speedCurrentWordIndex++;
+            if (speedScore >= 10) { clearInterval(speedTimer); endSpeedQuiz(true); }
+            else nextSpeedWord();
+        }
+
+        function endSpeedQuiz(win = false) {
+            speedQuizActive = false;
+            const box = document.getElementById('speedQuizBox');
+            if (!box) return;
+            if (win || speedScore >= 10) {
+                box.innerHTML = `<p class="text-emerald-700 font-bold text-sm">¡Bra jobbat! Kaninen hoppar fram till jättemoroten!</p>`;
+                setTimeout(() => completeTask('task3'), 1000);
+            } else {
+                box.innerHTML = `
+                    <p class="text-rose-600 font-bold text-sm mb-2">Tiden är ute! Du fick ${speedScore} av 10 rätt.</p>
+                    <button onclick="openTask('task3')" class="px-4 py-2 bg-emerald-600 text-white font-bold rounded-xl text-xs">Försök igen</button>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
